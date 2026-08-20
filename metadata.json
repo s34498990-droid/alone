@@ -1,0 +1,6 @@
+{
+  "name": "Alone",
+  "description": "Professional offline typing speed training, practice games, intelligent weak-key analysis, keyboard heatmap, and gamified mastery platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

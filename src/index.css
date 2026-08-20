@@ -1,0 +1,78 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --bg-main: #050505;
+    --bg-card: #0a0a0a;
+    --bg-card-hover: #111111;
+    --border-subtle: rgba(255, 255, 255, 0.07);
+    --text-primary: #f0f0f0;
+    --text-secondary: #a0a0a0;
+    --text-muted: #606060;
+    --accent: #ffffff;
+    --accent-rgb: 255, 255, 255;
+  }
+
+  .theme-light {
+    --bg-main: #f7f7f8;
+    --bg-card: #ffffff;
+    --bg-card-hover: #f0f0f2;
+    --border-subtle: #e5e5e8;
+    --text-primary: #111111;
+    --text-secondary: #555555;
+    --text-muted: #888888;
+  }
+}
+
+body {
+  background-color: #050505;
+  color: #d1d1d1;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  user-select: none;
+  overflow-x: hidden;
+}
+
+/* Sophisticated Dot Grid Background */
+.bg-sophisticated-grid {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+  background-size: 36px 36px;
+}
+
+/* Editorial Serif for Display & Accent Numbers */
+.font-editorial {
+  font-family: Georgia, Cambria, "Times New Roman", Times, serif;
+}
+
+/* Custom Monospace Typography for Typing Area */
+.font-mono-typing {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+}
+
+/* Smooth Caret Pulse */
+@keyframes caret-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.2; }
+}
+
+.animate-caret {
+  animation: caret-blink 1s ease-in-out infinite;
+}
+
+/* Subtle Scrollbar */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.25);
+}
