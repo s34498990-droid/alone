@@ -109,7 +109,7 @@ export interface GameScoreRecord {
 
 export interface PracticeLesson {
   id: string;
-  category: 'beginner' | 'homerow' | 'toprow' | 'bottomrow' | 'numbers' | 'symbols' | 'speed' | 'accuracy' | 'weakkeys';
+  category: 'beginner' | 'homerow' | 'toprow' | 'bottomrow' | 'numbers' | 'punctuation' | 'symbols' | 'speed' | 'accuracy' | 'weakkeys';
   title: string;
   description: string;
   keysTrained: string[];

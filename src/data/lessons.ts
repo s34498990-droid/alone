@@ -163,6 +163,58 @@ export const PRACTICE_LESSONS: PracticeLesson[] = [
     content: 'room 204 port 8080 year 2026 value 1024 count 365 id 7749 ping 15ms page 404'
   },
 
+  // Punctuation Category Drills
+  {
+    id: 'punct-1',
+    category: 'punctuation',
+    title: 'Essential Punctuation: Periods, Commas & Semicolons',
+    description: 'Anchor bottom-row comma and period curls, plus home-row semicolon rhythm.',
+    keysTrained: ['.', ',', ';', ':'],
+    targetAccuracy: 95,
+    targetWpm: 30,
+    content: 'Pause, reflect, continue. Work hard; stay humble. Look here: focus, breathe, excel.'
+  },
+  {
+    id: 'punct-2',
+    category: 'punctuation',
+    title: 'Quotes & Apostrophes: "Single" and "Double"',
+    description: 'Drill the lateral right pinky quote reach and Left Shift combination.',
+    keysTrained: ['\'', '"', ',', '.'],
+    targetAccuracy: 94,
+    targetWpm: 32,
+    content: '"Don\'t stop now," she whispered; "it\'s just beginning." He asked, "Is that true?"'
+  },
+  {
+    id: 'punct-3',
+    category: 'punctuation',
+    title: 'Questions & Exclamations: Shift Mastery (? & !)',
+    description: 'Opposite-hand Shift execution for question marks and exclamation points.',
+    keysTrained: ['?', '!', ',', '.'],
+    targetAccuracy: 94,
+    targetWpm: 32,
+    content: 'What is next? Ready, set, go! Why wait? Now is the moment! Can you feel the rhythm?'
+  },
+  {
+    id: 'punct-4',
+    category: 'punctuation',
+    title: 'Hyphens, Dashes & Parentheses (Prose & Technical)',
+    description: 'Navigate top-row dashes and parentheses with balanced pinky-ring extension.',
+    keysTrained: ['-', '_', '(', ')'],
+    targetAccuracy: 92,
+    targetWpm: 28,
+    content: 'Step-by-step (with deliberate tempo) build high-speed flow -- never rush blindly.'
+  },
+  {
+    id: 'punct-5',
+    category: 'punctuation',
+    title: 'Complete Punctuation & Dialogue Symphony',
+    description: 'Full synthesis of punctuation marks, dialogic quotes, and structural pacing.',
+    keysTrained: ['.', ',', ';', ':', '\'', '"', '?', '!', '-', '(', ')'],
+    targetAccuracy: 95,
+    targetWpm: 35,
+    content: '"Hello, world!" exclaimed the typist; (with total confidence) "every key counts: 100% accuracy."'
+  },
+
   // Symbols
   {
     id: 'symbols-1',

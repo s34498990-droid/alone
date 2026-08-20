@@ -28,6 +28,7 @@ import {
 } from '../utils/metrics';
 import { sound } from '../utils/sound';
 import { TestResultsModal } from './TestResultsModal';
+import { PunctuationGuidePanel } from './PunctuationGuidePanel';
 
 interface TypingTestProps {
   state: AppStateData;
@@ -62,6 +63,7 @@ export const TypingTest: React.FC<TypingTestProps> = ({
   const [timeline, setTimeline] = useState<{ second: number; wpm: number; rawWpm: number; errors: number }[]>([]);
   const [showResultsModal, setShowResultsModal] = useState<boolean>(false);
   const [completedResult, setCompletedResult] = useState<TypingSessionResult | null>(null);
+  const [showGuidePanel, setShowGuidePanel] = useState<boolean>(true);
 
   // Refs
   const inputRef = useRef<HTMLInputElement>(null);
@@ -360,6 +362,23 @@ export const TypingTest: React.FC<TypingTestProps> = ({
               </button>
             ))}
           </div>
+
+          {/* Guide Toggle Button */}
+          <button
+            id="test-toggle-guide-btn"
+            onClick={() => {
+              sound.playKeyClick();
+              setShowGuidePanel(p => !p);
+            }}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] uppercase tracking-wider border transition-colors cursor-pointer ${
+              showGuidePanel
+                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400 font-semibold'
+                : 'bg-[#0d0d0d] border-white/5 text-white/40 hover:text-white/80'
+            }`}
+          >
+            <KeyboardIcon className="w-3 h-3" />
+            <span>{showGuidePanel ? 'Typing Guide: On' : 'Typing Guide: Off'}</span>
+          </button>
         </div>
       </div>
 
@@ -409,6 +428,15 @@ export const TypingTest: React.FC<TypingTestProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Interactive Live Punctuation & Word Keystroke Guide Panel */}
+      {(showGuidePanel || testType === 'punctuation') && (
+        <PunctuationGuidePanel
+          targetText={targetText}
+          typedLength={typedInput.length}
+          title={testType === 'punctuation' ? 'Punctuation Mode Guidance System' : 'Real-time Keystroke Guidance'}
+        />
+      )}
 
       {/* Interactive Main Typing Arena */}
       <div

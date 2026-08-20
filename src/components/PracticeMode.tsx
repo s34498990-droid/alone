@@ -10,13 +10,16 @@ import {
   ArrowRight,
   Hand,
   Award,
-  Layers
+  Layers,
+  Keyboard as KeyboardIcon,
+  HelpCircle
 } from 'lucide-react';
 import { AppStateData, KeyStats, PracticeLesson } from '../types';
 import { PRACTICE_LESSONS, generateWeakKeysExercise } from '../data/lessons';
 import { calculateAccuracy, calculateWpm } from '../utils/metrics';
 import { sound } from '../utils/sound';
 import { FingerTrainer } from './FingerTrainer';
+import { PunctuationGuidePanel } from './PunctuationGuidePanel';
 
 interface PracticeModeProps {
   state: AppStateData;
@@ -33,7 +36,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
   onUpdateKeyStats,
   onNavigate
 }) => {
-  const [selectedCategory, setSelectedCategory] = useState<string>('homerow');
+  const [selectedCategory, setSelectedCategory] = useState<string>('punctuation');
   const [activeLesson, setActiveLesson] = useState<PracticeLesson | null>(null);
 
   // Lesson runtime state
@@ -42,7 +45,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
   const [isCompleted, setIsCompleted] = useState<boolean>(false);
   const [startTime, setStartTime] = useState<number>(0);
   const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
-  const [showFingerGuide, setShowFingerGuide] = useState<boolean>(true);
+  const [guideMode, setGuideMode] = useState<'punctuation' | 'keyboard' | 'both'>('punctuation');
 
   const inputRef = useRef<HTMLInputElement>(null);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
@@ -174,6 +177,7 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
   const liveSpeed = calculateWpm(correctCount, Math.max(1, elapsedSeconds));
 
   const categories = [
+    { id: 'punctuation', label: 'Punctuation' },
     { id: 'homerow', label: 'Home Row' },
     { id: 'toprow', label: 'Top Row' },
     { id: 'bottomrow', label: 'Bottom Row' },
@@ -333,18 +337,48 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
                 <p className="text-xs text-white/40 mt-1">{activeLesson.description}</p>
               </div>
 
-              <div className="flex items-center gap-3">
-                <button
-                  onClick={() => setShowFingerGuide(g => !g)}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs uppercase tracking-wider border transition-colors cursor-pointer ${
-                    showFingerGuide
-                      ? 'bg-white/10 border-white/20 text-white'
-                      : 'bg-transparent border-white/5 text-white/40 hover:text-white/80'
-                  }`}
-                >
-                  <Hand className="w-3.5 h-3.5" />
-                  <span>{showFingerGuide ? 'Hide Guide' : 'Show Guide'}</span>
-                </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex items-center gap-1 p-1 rounded-lg bg-[#0d0d0d] border border-white/5 text-[11px] font-mono uppercase tracking-wider">
+                  <button
+                    onClick={() => {
+                      sound.playKeyClick();
+                      setGuideMode('punctuation');
+                    }}
+                    className={`px-2.5 py-1 rounded transition-colors cursor-pointer ${
+                      guideMode === 'punctuation'
+                        ? 'bg-emerald-400 text-black font-semibold'
+                        : 'text-white/40 hover:text-white/80'
+                    }`}
+                  >
+                    Word & Punctuation Guide
+                  </button>
+                  <button
+                    onClick={() => {
+                      sound.playKeyClick();
+                      setGuideMode('keyboard');
+                    }}
+                    className={`px-2.5 py-1 rounded transition-colors cursor-pointer ${
+                      guideMode === 'keyboard'
+                        ? 'bg-white text-black font-semibold'
+                        : 'text-white/40 hover:text-white/80'
+                    }`}
+                  >
+                    Finger Board
+                  </button>
+                  <button
+                    onClick={() => {
+                      sound.playKeyClick();
+                      setGuideMode(m => (m === 'both' ? 'punctuation' : 'both'));
+                    }}
+                    className={`px-2.5 py-1 rounded transition-colors cursor-pointer ${
+                      guideMode === 'both'
+                        ? 'bg-cyan-400 text-black font-semibold'
+                        : 'text-white/40 hover:text-white/80'
+                    }`}
+                  >
+                    Both
+                  </button>
+                </div>
 
                 <button
                   onClick={() => {
@@ -381,8 +415,20 @@ export const PracticeMode: React.FC<PracticeModeProps> = ({
             </div>
           </div>
 
-          {/* Finger Placement Visual Guide */}
-          {showFingerGuide && <FingerTrainer activeKey={nextPromptChar} />}
+          {/* Interactive Punctuation & Word Keystroke Guidance Panel */}
+          {(guideMode === 'punctuation' || guideMode === 'both') && (
+            <PunctuationGuidePanel
+              targetText={activeLesson.content}
+              typedLength={typedText.length}
+              currentChar={nextPromptChar}
+              title={`${activeLesson.category.toUpperCase()} GUIDANCE PANEL`}
+            />
+          )}
+
+          {/* Finger Placement Keyboard Visual Guide */}
+          {(guideMode === 'keyboard' || guideMode === 'both') && (
+            <FingerTrainer activeKey={nextPromptChar} />
+          )}
 
           {/* Interactive Lesson Typing Box */}
           <div
