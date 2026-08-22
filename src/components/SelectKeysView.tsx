@@ -417,8 +417,8 @@ export const SelectKeysView: React.FC<SelectKeysViewProps> = ({
     generateDrillText();
   }, [selectedKeys, drillMode, drillLength, includeShift, generateDrillText]);
 
-  // Start the drill
-  const handleStartDrill = () => {
+  // Start or reset the drill
+  const handleStartDrill = useCallback(() => {
     sound.playKeyClick();
     setTypedInput('');
     setIsDrillActive(true);
@@ -431,10 +431,12 @@ export const SelectKeysView: React.FC<SelectKeysViewProps> = ({
     setDrillKeyStats({});
     lastKeyTimeRef.current = Date.now();
 
+    // Focus input
+    inputRef.current?.focus();
     setTimeout(() => {
       inputRef.current?.focus();
     }, 50);
-  };
+  }, []);
 
   // Complete Drill
   const handleFinishDrill = useCallback(() => {
@@ -467,8 +469,16 @@ export const SelectKeysView: React.FC<SelectKeysViewProps> = ({
 
   // Typing Input Handling
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (drillCompleted || selectedKeys.length === 0 || !generatedText) return;
+
     const val = e.target.value;
-    if (!isDrillActive || drillCompleted) return;
+
+    // Auto-start drill immediately if not active yet
+    if (!isDrillActive) {
+      setIsDrillActive(true);
+      setDrillStartTime(Date.now());
+      lastKeyTimeRef.current = Date.now();
+    }
 
     const prevLen = typedInput.length;
     const now = Date.now();
@@ -506,7 +516,7 @@ export const SelectKeysView: React.FC<SelectKeysViewProps> = ({
         setCorrectKeystrokes(c => c + 1);
         setCombo(c => {
           const next = c + 1;
-          if (next % 20 === 0) sound.playCombo(next / 20);
+          if (next > 0 && next % 20 === 0) sound.playCombo(next / 20);
           return next;
         });
       } else {
@@ -527,19 +537,65 @@ export const SelectKeysView: React.FC<SelectKeysViewProps> = ({
     }
   };
 
-  // Keyboard Navigation & Window focus keeper
-  useEffect(() => {
-    if (!isDrillActive || drillCompleted) return;
+  // Keyboard Shortcuts (Tab to restart/shuffle, Escape to reset)
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (drillCompleted) return;
 
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      generateDrillText();
+      handleStartDrill();
+      return;
+    }
+
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      handleStartDrill();
+      return;
+    }
+  };
+
+  // Global keydown listener to focus the input automatically
+  useEffect(() => {
     const handleGlobalKey = (e: KeyboardEvent) => {
-      if (document.activeElement !== inputRef.current) {
-        inputRef.current?.focus();
+      // Don't intercept if user is typing in another input / modal
+      if (
+        document.activeElement &&
+        (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA') &&
+        document.activeElement !== inputRef.current
+      ) {
+        return;
+      }
+
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        generateDrillText();
+        handleStartDrill();
+        return;
+      }
+
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        handleStartDrill();
+        return;
+      }
+
+      // Ignore isolated modifier keys
+      if (['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].includes(e.key)) {
+        return;
+      }
+
+      // Auto-focus the input if not already focused
+      if (!drillCompleted && selectedKeys.length > 0) {
+        if (document.activeElement !== inputRef.current) {
+          inputRef.current?.focus();
+        }
       }
     };
 
     window.addEventListener('keydown', handleGlobalKey);
     return () => window.removeEventListener('keydown', handleGlobalKey);
-  }, [isDrillActive, drillCompleted]);
+  }, [drillCompleted, selectedKeys, generateDrillText, handleStartDrill]);
 
   // Live active key guidance
   const nextTargetChar = generatedText[typedInput.length] || '';
@@ -878,27 +934,39 @@ export const SelectKeysView: React.FC<SelectKeysViewProps> = ({
       {/* Live Drill Typing Arena */}
       <div
         id="select-keys-typing-arena"
-        onClick={() => inputRef.current?.focus()}
-        className="relative p-8 sm:p-10 rounded-xl bg-[#0a0a0a] border border-white/10 text-center space-y-6 shadow-2xl cursor-text min-h-[260px] flex flex-col justify-between"
+        onClick={() => {
+          inputRef.current?.focus();
+          if (!isDrillActive && !drillCompleted && selectedKeys.length > 0) {
+            handleStartDrill();
+          }
+        }}
+        className={`relative p-8 sm:p-10 rounded-xl bg-[#0a0a0a] border transition-all duration-200 text-center space-y-6 shadow-2xl cursor-text min-h-[260px] flex flex-col justify-between ${
+          isDrillActive
+            ? 'border-emerald-500/40 ring-1 ring-emerald-500/20'
+            : 'border-white/10 hover:border-white/20'
+        }`}
       >
+        {/* Hidden input capturing typed characters */}
         <input
           ref={inputRef}
           type="text"
+          id="select-keys-hidden-input"
           value={typedInput}
           onChange={handleInputChange}
+          onKeyDown={handleKeyDown}
           autoComplete="off"
           autoCorrect="off"
           autoCapitalize="off"
           spellCheck="false"
-          disabled={!isDrillActive || drillCompleted}
-          className="absolute inset-0 opacity-0 cursor-text w-full h-full"
+          className="absolute opacity-0 pointer-events-none w-0 h-0"
+          tabIndex={0}
         />
 
         {/* Top Arena Header info */}
         <div className="flex items-center justify-between text-xs font-mono text-white/40 border-b border-white/5 pb-3 pointer-events-none">
           <div className="flex items-center gap-3">
             <span>
-              Target Keys: <strong className="text-emerald-400">{selectedKeys.map(k => k.toUpperCase()).join(' ')}</strong>
+              Target Keys: <strong className="text-emerald-400">{selectedKeys.length > 0 ? selectedKeys.map(k => k === ' ' ? 'SPACE' : k.toUpperCase()).join(' ') : 'NONE'}</strong>
             </span>
             <span>•</span>
             <span>Mode: <strong className="text-white uppercase">{drillMode}</strong></span>
@@ -926,16 +994,19 @@ export const SelectKeysView: React.FC<SelectKeysViewProps> = ({
             return (
               <span
                 key={index}
-                className={`transition-colors duration-75 ${
+                className={`relative transition-colors duration-75 ${
                   isTyped
                     ? isCorrect
                       ? 'text-white font-medium'
                       : 'text-rose-400 bg-rose-500/20 underline decoration-rose-500'
                     : isCurrent
-                    ? 'text-emerald-400 border-b-2 border-emerald-400 animate-pulse font-bold'
+                    ? 'text-emerald-400 font-bold'
                     : 'text-white/30'
                 }`}
               >
+                {isCurrent && (
+                  <span className="absolute -left-[2px] top-1 bottom-1 w-[2px] bg-emerald-400 animate-pulse rounded-full" />
+                )}
                 {char === ' ' ? (isCurrent ? '␣' : ' ') : char}
               </span>
             );
@@ -943,15 +1014,15 @@ export const SelectKeysView: React.FC<SelectKeysViewProps> = ({
         </div>
 
         {/* Footer Prompt / Controls */}
-        <div className="pt-4 border-t border-white/5 flex flex-col sm:flex-row items-center justify-between gap-3">
+        <div className="pt-4 border-t border-white/5 flex flex-col sm:flex-row items-center justify-between gap-3 relative z-10 pointer-events-auto">
           <div className="text-[11px] font-mono text-white/40">
             {!isDrillActive && !drillCompleted && (
-              <span>Click <strong className="text-white">Start Practice</strong> or press any key to commence drill.</span>
+              <span>Click anywhere in arena or <strong className="text-emerald-400">Start Practice Drill</strong> to type.</span>
             )}
             {isDrillActive && (
               <span className="flex items-center gap-2">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-                <span>Typing in progress... Focus on finger accuracy & steady cadence.</span>
+                <span>Typing in progress... Press <kbd className="px-1.5 py-0.5 rounded bg-white/10 text-white font-mono text-[10px]">ESC</kbd> to restart or <kbd className="px-1.5 py-0.5 rounded bg-white/10 text-white font-mono text-[10px]">TAB</kbd> for new words.</span>
               </span>
             )}
           </div>
@@ -960,20 +1031,24 @@ export const SelectKeysView: React.FC<SelectKeysViewProps> = ({
             {!isDrillActive && !drillCompleted ? (
               <button
                 id="start-selected-keys-drill"
-                onClick={handleStartDrill}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleStartDrill();
+                }}
                 disabled={selectedKeys.length === 0}
-                className="flex items-center gap-2 px-6 py-2.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 disabled:opacity-40 text-black text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer shadow-lg"
+                className="flex items-center gap-2 px-6 py-2.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 disabled:opacity-40 text-black text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer shadow-lg active:scale-95"
               >
                 <Play className="w-3.5 h-3.5 fill-black" />
                 <span>Start Practice Drill</span>
               </button>
             ) : (
               <button
-                onClick={() => {
+                onClick={(e) => {
+                  e.stopPropagation();
                   sound.playKeyClick();
                   handleStartDrill();
                 }}
-                className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-mono uppercase tracking-wider transition-colors cursor-pointer"
+                className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-mono uppercase tracking-wider transition-colors cursor-pointer active:scale-95"
               >
                 <RotateCcw className="w-3 h-3" />
                 <span>Restart Drill</span>
