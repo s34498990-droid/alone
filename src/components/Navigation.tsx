@@ -16,7 +16,8 @@ import {
   Sun,
   Moon,
   Sparkles,
-  Hand
+  Hand,
+  CheckSquare
 } from 'lucide-react';
 import { AppStateData, UserProfile } from '../types';
 import { getXpProgressInLevel } from '../utils/metrics';
@@ -24,6 +25,7 @@ import { sound } from '../utils/sound';
 
 export type ActiveTab =
   | 'dashboard'
+  | 'select-keys'
   | 'test'
   | 'levels'
   | 'practice'
@@ -73,6 +75,7 @@ export const Navigation: React.FC<NavigationProps> = ({
 
   const navItems = [
     { id: 'dashboard' as const, label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'select-keys' as const, label: 'Select Keys', icon: CheckSquare },
     { id: 'levels' as const, label: 'Key Levels (1–28)', icon: Layers },
     { id: 'test' as const, label: 'Typing Test', icon: Keyboard },
     { id: 'practice' as const, label: 'Practice & Drills', icon: BookOpen },

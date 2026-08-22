@@ -5,8 +5,9 @@ import {
   RotateCcw,
   Play,
   Shield,
+  Flame,
+  Award,
   Zap,
-  Crosshair,
   Sparkles
 } from 'lucide-react';
 import { GameScoreRecord } from '../../types';
@@ -18,78 +19,122 @@ interface SpaceShooterGameProps {
   onExit: () => void;
 }
 
-interface EnemyShip {
+interface AlienShip {
   id: string;
   word: string;
-  x: number; // 15-80%
-  y: number; // 0-75%
+  x: number; // 10 to 80 %
+  y: number; // 0 to 100 %
   speed: number;
-  shipType: 'scout' | 'fighter' | 'cruiser';
+  isBoss?: boolean;
 }
 
 const SPACE_WORDS = [
-  'galaxy', 'orbit', 'pulsar', 'cosmos', 'starlight', 'supernova',
-  'quantum', 'asteroid', 'gravity', 'blaster', 'thruster', 'shield',
-  'nebula', 'photon', 'vortex', 'warp', 'interstellar', 'eclipse',
-  'specter', 'laser', 'hyperdrive', 'cruiser', 'meteor', 'zenith',
-  'quasar', 'horizon', 'solaris', 'plasma', 'velocity', 'titan'
+  'pulsar', 'quasar', 'galaxy', 'meteor', 'nebula', 'cosmos', 'photon', 'vortex',
+  'gravity', 'stellar', 'eclipse', 'supernova', 'cruiser', 'shuttle', 'plasma',
+  'orbit', 'asteroid', 'starlight', 'interstellar', 'titan', 'quantum', 'apollo'
 ];
 
 export const SpaceShooterGame: React.FC<SpaceShooterGameProps> = ({ onGameOver, onExit }) => {
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [isGameOver, setIsGameOver] = useState<boolean>(false);
-
   const [shield, setShield] = useState<number>(100);
   const [score, setScore] = useState<number>(0);
-  const [wave, setWave] = useState<number>(1);
-  const [combo, setCombo] = useState<number>(0);
+  const [sector, setSector] = useState<number>(1);
   const [shipsDestroyed, setShipsDestroyed] = useState<number>(0);
+  const [combo, setCombo] = useState<number>(0);
+
+  const [enemies, setEnemies] = useState<AlienShip[]>([]);
+  const [currentInput, setCurrentInput] = useState<string>('');
   const [laserBeam, setLaserBeam] = useState<{ x: number; y: number } | null>(null);
 
-  const [enemies, setEnemies] = useState<EnemyShip[]>([]);
-  const [currentInput, setCurrentInput] = useState<string>('');
-
-  const [startTime, setStartTime] = useState<number>(0);
   const [correctKeystrokes, setCorrectKeystrokes] = useState<number>(0);
   const [totalKeystrokes, setTotalKeystrokes] = useState<number>(0);
+  const [startTime, setStartTime] = useState<number>(0);
 
   const inputRef = useRef<HTMLInputElement>(null);
-  const loopRef = useRef<NodeJS.Timeout | null>(null);
-  const spawnRef = useRef<NodeJS.Timeout | null>(null);
+  const gameLoopRef = useRef<NodeJS.Timeout | null>(null);
+  const spawnTimerRef = useRef<NodeJS.Timeout | null>(null);
 
-  const spawnEnemy = useCallback(() => {
+  const scoreRef = useRef(score);
+  scoreRef.current = score;
+  const shipsDestroyedRef = useRef(shipsDestroyed);
+  shipsDestroyedRef.current = shipsDestroyed;
+  const sectorRef = useRef(sector);
+  sectorRef.current = sector;
+  const comboRef = useRef(combo);
+  comboRef.current = combo;
+
+  const finishGame = useCallback(() => {
+    if (gameLoopRef.current) clearInterval(gameLoopRef.current);
+    if (spawnTimerRef.current) clearInterval(spawnTimerRef.current);
+
+    setIsPlaying(false);
+    setIsGameOver(true);
+
+    const duration = Math.max(1, (Date.now() - startTime) / 1000);
+    const finalWpm = calculateWpm(correctKeystrokes, duration);
+    const finalAcc = calculateAccuracy(correctKeystrokes, totalKeystrokes);
+    const currentScore = scoreRef.current;
+    const currentDestroyed = shipsDestroyedRef.current;
+    const currentSector = sectorRef.current;
+    const xpReward = Math.round(50 + currentScore * 0.12 + (currentDestroyed * 5));
+
+    if (currentScore >= 1200) {
+      confetti({ particleCount: 80, spread: 60 });
+      sound.playLevelUp();
+    } else {
+      sound.playError();
+    }
+
+    const record: GameScoreRecord = {
+      id: `space-${Date.now()}`,
+      gameId: 'space',
+      timestamp: Date.now(),
+      score: currentScore,
+      wpm: finalWpm,
+      accuracy: finalAcc,
+      level: currentSector,
+      details: `Sector ${currentSector} • ${currentDestroyed} Ships Destroyed • Score: ${currentScore}`
+    };
+
+    onGameOver(record, xpReward);
+  }, [correctKeystrokes, totalKeystrokes, startTime, onGameOver]);
+
+  const spawnAlien = useCallback(() => {
+    const word = SPACE_WORDS[Math.floor(Math.random() * SPACE_WORDS.length)];
+    const isBoss = Math.random() < 0.15;
+    const currentSec = sectorRef.current;
+    const speed = 0.45 + currentSec * 0.15 + (isBoss ? 0.2 : 0);
+    const xPos = 12 + Math.floor(Math.random() * 70);
+
+    const newShip: AlienShip = {
+      id: `ship-${Date.now()}-${Math.random()}`,
+      word,
+      x: xPos,
+      y: 0,
+      speed,
+      isBoss
+    };
+
     setEnemies(prev => {
       if (prev.length >= 6) return prev;
-      const available = SPACE_WORDS.filter(w => !prev.some(p => p.word === w));
-      const word = available.length > 0
-        ? available[Math.floor(Math.random() * available.length)]
-        : SPACE_WORDS[Math.floor(Math.random() * SPACE_WORDS.length)];
-
-      const newEnemy: EnemyShip = {
-        id: `ship-${Date.now()}-${Math.random()}`,
-        word,
-        x: 15 + Math.random() * 70,
-        y: 2,
-        speed: 0.6 + wave * 0.22 + Math.random() * 0.15,
-        shipType: wave >= 3 && Math.random() > 0.6 ? 'cruiser' : 'fighter'
-      };
-      return [...prev, newEnemy];
+      return [...prev, newShip];
     });
-  }, [wave]);
+  }, []);
 
   const startGame = useCallback(() => {
     setShield(100);
     setScore(0);
-    setWave(1);
-    setCombo(0);
+    setSector(1);
     setShipsDestroyed(0);
+    setCombo(0);
     setEnemies([]);
     setCurrentInput('');
-    setCorrectKeystrokes(0);
-    setTotalKeystrokes(0);
     setIsGameOver(false);
     setIsPlaying(true);
     setStartTime(Date.now());
+    setCorrectKeystrokes(0);
+    setTotalKeystrokes(0);
 
     sound.playKeyClick();
     setTimeout(() => {
@@ -97,115 +142,102 @@ export const SpaceShooterGame: React.FC<SpaceShooterGameProps> = ({ onGameOver, 
     }, 60);
   }, []);
 
-  const finishGame = useCallback((finalScore: number) => {
-    if (loopRef.current) clearInterval(loopRef.current);
-    if (spawnRef.current) clearInterval(spawnRef.current);
-    setIsPlaying(false);
-    setIsGameOver(true);
-
-    const duration = Math.max(1, (Date.now() - startTime) / 1000);
-    const finalWpm = calculateWpm(correctKeystrokes, duration);
-    const finalAcc = calculateAccuracy(correctKeystrokes, totalKeystrokes);
-    const xpReward = Math.round(50 + finalScore * 0.15 + wave * 25);
-
-    sound.playError();
-
-    const record: GameScoreRecord = {
-      id: `space-${Date.now()}`,
-      gameId: 'space',
-      timestamp: Date.now(),
-      score: finalScore,
-      wpm: finalWpm,
-      accuracy: finalAcc,
-      level: wave,
-      details: `${shipsDestroyed} Enemy Ships Vaporized • Wave ${wave}`
-    };
-
-    onGameOver(record, xpReward);
-  }, [correctKeystrokes, totalKeystrokes, startTime, wave, shipsDestroyed, onGameOver]);
-
-  // Main Loop
+  // Spawn loop
   useEffect(() => {
     if (isPlaying && !isGameOver) {
-      loopRef.current = setInterval(() => {
+      spawnAlien();
+      const intervalMs = Math.max(1600, 3000 - sector * 250);
+      spawnTimerRef.current = setInterval(() => {
+        spawnAlien();
+      }, intervalMs);
+    }
+    return () => {
+      if (spawnTimerRef.current) clearInterval(spawnTimerRef.current);
+    };
+  }, [isPlaying, isGameOver, sector, spawnAlien]);
+
+  // Movement & Shield Damage loop
+  useEffect(() => {
+    if (isPlaying && !isGameOver) {
+      gameLoopRef.current = setInterval(() => {
         setEnemies(prev => {
-          let damage = 0;
-          const remaining: EnemyShip[] = [];
+          let damageToShield = 0;
+          const survivors: AlienShip[] = [];
 
           for (const ship of prev) {
-            const nextY = ship.y + ship.speed;
-            if (nextY >= 75) {
-              // Enemy ship reached player threshold
-              damage += 20;
+            const nextY = ship.y + ship.speed * 0.5;
+            if (nextY >= 86) {
+              damageToShield += ship.isBoss ? 30 : 20;
+              sound.playError();
             } else {
-              remaining.push({ ...ship, y: nextY });
+              survivors.push({ ...ship, y: nextY });
             }
           }
 
-          if (damage > 0) {
-            sound.playError();
+          if (damageToShield > 0) {
             setCombo(0);
             setShield(s => {
-              const nextShield = Math.max(0, s - damage);
-              if (nextShield <= 0) {
-                setTimeout(() => finishGame(score), 10);
+              const nextS = Math.max(0, s - damageToShield);
+              if (nextS <= 0) {
+                setTimeout(() => finishGame(), 20);
                 return 0;
               }
-              return nextShield;
+              return nextS;
             });
           }
 
-          return remaining;
+          return survivors;
         });
       }, 100);
-
-      // Spawner
-      const spawnInterval = Math.max(1200, 2800 - wave * 300);
-      spawnRef.current = setInterval(() => {
-        spawnEnemy();
-      }, spawnInterval);
-
-      spawnEnemy();
     }
-
     return () => {
-      if (loopRef.current) clearInterval(loopRef.current);
-      if (spawnRef.current) clearInterval(spawnRef.current);
+      if (gameLoopRef.current) clearInterval(gameLoopRef.current);
     };
-  }, [isPlaying, isGameOver, wave, score, spawnEnemy, finishGame]);
+  }, [isPlaying, isGameOver, finishGame]);
 
-  const checkAndDestroyShip = useCallback((input: string) => {
-    const cleaned = input.trim().toLowerCase();
+  const checkAndDestroyShip = (typedWord: string) => {
+    const cleaned = typedWord.trim().toLowerCase();
     if (!cleaned) return false;
 
-    const matchIdx = enemies.findIndex(ship => ship.word.toLowerCase() === cleaned);
-    if (matchIdx !== -1) {
-      const target = enemies[matchIdx];
-      setLaserBeam({ x: target.x, y: target.y });
-      setTimeout(() => setLaserBeam(null), 200);
+    let matched = false;
+    setEnemies(prev => {
+      const matchIdx = prev.findIndex(s => s.word.toLowerCase() === cleaned);
+      if (matchIdx !== -1) {
+        matched = true;
+        sound.playSuccess();
+        const target = prev[matchIdx];
+        const pts = (target.isBoss ? 280 : 120) + comboRef.current * 20;
 
-      sound.playSuccess();
-      const pts = target.word.length * 20 * wave * (combo >= 5 ? 2 : 1);
-      setScore(s => s + pts);
-      setCombo(c => {
-        const nextC = c + 1;
-        sound.playCombo(nextC);
-        return nextC;
-      });
-      setShipsDestroyed(c => {
-        const next = c + 1;
-        if (next % 6 === 0) {
-          setWave(w => w + 1);
-          sound.playLevelUp();
-        }
-        return next;
-      });
-      setEnemies(prev => prev.filter((_, idx) => idx !== matchIdx));
+        // Laser beam visual effect
+        setLaserBeam({ x: target.x, y: target.y });
+        setTimeout(() => setLaserBeam(null), 250);
+
+        setScore(s => s + pts);
+        setShipsDestroyed(sd => {
+          const nextSd = sd + 1;
+          if (nextSd % 8 === 0) {
+            setSector(sec => sec + 1);
+            sound.playLevelUp();
+          }
+          return nextSd;
+        });
+
+        setCombo(c => {
+          const nextC = c + 1;
+          sound.playCombo(nextC);
+          return nextC;
+        });
+
+        return prev.filter((_, idx) => idx !== matchIdx);
+      }
+      return prev;
+    });
+
+    if (matched) {
       setCurrentInput('');
-      return true;
     }
-    return false;
-  }, [enemies, wave, combo]);
+    return matched;
+  };
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
@@ -218,10 +250,11 @@ export const SpaceShooterGame: React.FC<SpaceShooterGameProps> = ({ onGameOver, 
 
     if (e.key === ' ' || e.key === 'Enter') {
       e.preventDefault();
-      const destroyed = checkAndDestroyShip(currentInput);
-      if (!destroyed && currentInput.trim().length > 0) {
+      const matched = checkAndDestroyShip(currentInput);
+      if (!matched && currentInput.trim().length > 0) {
         sound.playError();
         setCombo(0);
+        setCurrentInput('');
       }
       return;
     }
@@ -233,12 +266,19 @@ export const SpaceShooterGame: React.FC<SpaceShooterGameProps> = ({ onGameOver, 
 
     if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
       setTotalKeystrokes(t => t + 1);
-      sound.playKeyClick();
-      setCorrectKeystrokes(c => c + 1);
+      const testBuffer = (currentInput + e.key).toLowerCase();
+      const hasPrefix = enemies.some(s => s.word.toLowerCase().startsWith(testBuffer));
+
+      if (hasPrefix) {
+        sound.playKeyClick();
+        setCorrectKeystrokes(c => c + 1);
+      } else {
+        sound.playError();
+      }
     }
   };
 
-  // Window global focus keeper while playing
+  // Window global focus keeper
   useEffect(() => {
     if (!isPlaying || isGameOver) return;
 
@@ -254,31 +294,31 @@ export const SpaceShooterGame: React.FC<SpaceShooterGameProps> = ({ onGameOver, 
 
   return (
     <div id="space-shooter-game" className="max-w-4xl mx-auto space-y-6 pb-20 md:pb-8">
-      {/* Top HUD */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-6 rounded-xl bg-[#0a0a0a] border border-white/5">
+      {/* Top Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-6 rounded-xl bg-[#0a0a0a] border border-white/5 shadow-2xl">
         <div>
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/5 border border-white/10 text-white/70 text-[10px] uppercase tracking-widest font-mono mb-2">
-            <Rocket className="w-3 h-3 text-white/50" />
-            <span>Starship Fleet Defense</span>
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-violet-500/10 border border-violet-500/20 text-violet-400 text-[10px] uppercase tracking-widest font-mono mb-2">
+            <Rocket className="w-3 h-3" />
+            <span>Starfleet Defense</span>
           </div>
           <h1 className="font-editorial text-3xl font-light text-white tracking-wide">Space Shooter</h1>
-          <p className="text-xs text-white/40 mt-0.5">Blast incoming alien cruisers by typing their identification codes.</p>
+          <p className="text-xs text-white/40 mt-0.5">Fire high-frequency plasma lasers to vaporize incoming alien cruisers.</p>
         </div>
 
         <div className="flex items-center gap-2.5">
           {!isPlaying && (
             <button
-              id="start-space-shooter-btn"
+              id="start-space-btn"
               onClick={startGame}
-              className="flex items-center gap-2 px-4 py-2 rounded-lg bg-white hover:bg-white/90 text-black text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer"
+              className="flex items-center gap-2 px-4 py-2 rounded-lg bg-violet-500 hover:bg-violet-400 text-white text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer shadow-lg"
             >
-              <Play className="w-3.5 h-3.5 fill-black" />
+              <Play className="w-3.5 h-3.5 fill-white" />
               <span>Launch Starfighter</span>
             </button>
           )}
 
           <button
-            id="exit-space-shooter-btn"
+            id="exit-space-btn"
             onClick={onExit}
             className="px-3.5 py-2 rounded-lg bg-[#0d0d0d] border border-white/5 text-white/40 hover:text-white/80 text-xs font-mono uppercase tracking-wider transition-colors cursor-pointer"
           >
@@ -289,13 +329,13 @@ export const SpaceShooterGame: React.FC<SpaceShooterGameProps> = ({ onGameOver, 
 
       {/* Gauges */}
       <div className="grid grid-cols-4 gap-3">
-        {/* Shields */}
+        {/* Shield */}
         <div className="p-3.5 rounded-xl bg-[#0a0a0a] border border-white/5 text-center">
           <div className="flex items-center justify-center gap-1 text-white/40 text-[10px] uppercase tracking-wider font-mono">
             <Shield className="w-3 h-3 text-cyan-400" />
-            <span>Hull Shield</span>
+            <span>Shield Hull</span>
           </div>
-          <div className={`mt-1 font-editorial text-2xl font-light font-mono ${shield <= 40 ? 'text-rose-400 animate-pulse' : 'text-cyan-400'}`}>
+          <div className={`mt-1 font-editorial text-2xl font-light font-mono ${shield <= 30 ? 'text-rose-400' : 'text-cyan-400'}`}>
             {shield}%
           </div>
         </div>
@@ -309,30 +349,30 @@ export const SpaceShooterGame: React.FC<SpaceShooterGameProps> = ({ onGameOver, 
           <div className="mt-1 font-editorial text-2xl font-light text-white font-mono">{score}</div>
         </div>
 
-        {/* Sector Wave */}
+        {/* Sector */}
         <div className="p-3.5 rounded-xl bg-[#0a0a0a] border border-white/5 text-center">
           <div className="flex items-center justify-center gap-1 text-white/40 text-[10px] uppercase tracking-wider font-mono">
-            <Crosshair className="w-3 h-3 text-white/60" />
-            <span>Sector Wave</span>
+            <Rocket className="w-3 h-3 text-violet-400" />
+            <span>Sector</span>
           </div>
-          <div className="mt-1 font-editorial text-2xl font-light text-white font-mono">Wave {wave}</div>
+          <div className="mt-1 font-editorial text-2xl font-light text-violet-400 font-mono">{sector}</div>
         </div>
 
         {/* Combo */}
         <div className="p-3.5 rounded-xl bg-[#0a0a0a] border border-white/5 text-center">
           <div className="flex items-center justify-center gap-1 text-white/40 text-[10px] uppercase tracking-wider font-mono">
-            <Sparkles className="w-3 h-3 text-violet-400" />
-            <span>Combo</span>
+            <Flame className="w-3 h-3 text-orange-400" />
+            <span>Streak</span>
           </div>
-          <div className="mt-1 font-editorial text-2xl font-light text-violet-400 font-mono">{combo}x</div>
+          <div className="mt-1 font-editorial text-2xl font-light text-orange-400 font-mono">{combo}x</div>
         </div>
       </div>
 
-      {/* Space Battlefield Canvas/Box */}
+      {/* Deep Space Starfield Battlefield Arena */}
       <div
-        id="space-shooter-arena"
+        id="space-arena"
         onClick={() => inputRef.current?.focus()}
-        className="relative h-96 rounded-xl bg-[#05060b] border border-white/10 overflow-hidden shadow-2xl cursor-text"
+        className="relative p-6 rounded-xl bg-[#05040a] border border-violet-950/40 shadow-2xl cursor-text h-[360px] overflow-hidden flex flex-col justify-between"
       >
         <input
           ref={inputRef}
@@ -347,94 +387,82 @@ export const SpaceShooterGame: React.FC<SpaceShooterGameProps> = ({ onGameOver, 
           className="absolute inset-0 opacity-0 cursor-text w-full h-full"
         />
 
-        {/* Stars Background */}
-        <div className="absolute inset-0 opacity-20 pointer-events-none bg-[radial-gradient(#fff_1px,transparent_1px)] [background-size:28px_28px]" />
-
-        {/* Laser Line Effect */}
+        {/* Laser Bolt Line */}
         {laserBeam && (
-          <svg className="absolute inset-0 w-full h-full pointer-events-none z-10">
+          <svg className="absolute inset-0 w-full h-full pointer-events-none z-30">
             <line
               x1="50%"
-              y1="85%"
-              x2={`${laserBeam.x}%`}
-              y2={`${laserBeam.y}%`}
-              stroke="#06b6d4"
-              strokeWidth="3"
-              strokeDasharray="6 2"
-              className="animate-pulse"
+              y1="90%"
+              x2={`${laserBeam.x + 4}%`}
+              y2={`${laserBeam.y + 4}%`}
+              stroke="#a855f7"
+              strokeWidth="4"
+              strokeLinecap="round"
+              className="animate-pulse shadow-[0_0_12px_#a855f7]"
             />
           </svg>
         )}
 
-        {/* Player Starship at Bottom Center */}
-        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex flex-col items-center pointer-events-none z-10">
-          <div className="w-10 h-10 rounded-full bg-cyan-500/20 border border-cyan-400/50 flex items-center justify-center text-cyan-300 shadow-[0_0_15px_rgba(6,182,212,0.5)]">
-            <Rocket className="w-5 h-5 -rotate-45" />
+        {/* Alien Fleet Space */}
+        <div className="relative flex-1 w-full pointer-events-none">
+          {enemies.map(ship => {
+            const cleanedInput = currentInput.toLowerCase();
+            const isMatchingPrefix = cleanedInput.length > 0 && ship.word.toLowerCase().startsWith(cleanedInput);
+            const matchedPart = isMatchingPrefix ? ship.word.slice(0, cleanedInput.length) : '';
+            const remainingPart = isMatchingPrefix ? ship.word.slice(cleanedInput.length) : ship.word;
+
+            return (
+              <div
+                key={ship.id}
+                className="absolute transition-all duration-100 flex items-center gap-1.5"
+                style={{ top: `${ship.y}%`, left: `${ship.x}%` }}
+              >
+                <span className="text-2xl filter drop-shadow">
+                  {ship.isBoss ? '🛸⚡' : '👾'}
+                </span>
+                <div
+                  className={`px-2.5 py-0.5 rounded font-mono text-xs font-bold border transition-colors shadow-lg ${
+                    isMatchingPrefix
+                      ? 'bg-violet-500/30 border-violet-400 text-white shadow-[0_0_12px_#8b5cf6]'
+                      : ship.isBoss
+                      ? 'bg-rose-500/20 border-rose-400 text-rose-300'
+                      : 'bg-black/80 border-white/20 text-white/90'
+                  }`}
+                >
+                  {isMatchingPrefix ? (
+                    <>
+                      <span className="text-violet-300 underline">{matchedPart}</span>
+                      <span className="text-white/80">{remainingPart}</span>
+                    </>
+                  ) : (
+                    <span>{ship.word}</span>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+
+          {/* Player Starfighter at bottom center */}
+          <div className="absolute bottom-2 left-1/2 -translate-x-1/2 flex flex-col items-center">
+            <span className="text-3xl animate-bounce">🚀</span>
+            <div className="w-16 h-1 bg-cyan-400 rounded-full shadow-[0_0_8px_#22d3ee]" />
           </div>
-          <span className="text-[8px] uppercase tracking-widest text-cyan-400 font-mono mt-1">Player Ship</span>
         </div>
 
-        {/* Enemy Ships */}
-        {enemies.map(ship => {
-          const lowerWord = ship.word.toLowerCase();
-          const lowerInput = currentInput.trim().toLowerCase();
-          const isTargeted = lowerInput && lowerWord.startsWith(lowerInput);
-          const matchedLen = isTargeted ? lowerInput.length : 0;
-
-          return (
-            <div
-              key={ship.id}
-              className={`absolute flex flex-col items-center pointer-events-none transition-all duration-75 ${
-                isTargeted ? 'scale-110 z-20' : 'z-10'
-              }`}
-              style={{
-                left: `${ship.x}%`,
-                top: `${ship.y}%`,
-                transform: 'translateX(-50%)'
-              }}
-            >
-              <div className={`px-2 py-0.5 rounded text-[10px] font-mono border uppercase tracking-wider mb-1 ${
-                isTargeted
-                  ? 'bg-cyan-950 border-cyan-400 text-cyan-300 ring-2 ring-cyan-400/50'
-                  : 'bg-rose-950/70 border-rose-500/40 text-rose-300'
-              }`}>
-                {ship.shipType}
-              </div>
-              <div className={`px-3 py-1 rounded-md border font-mono text-sm tracking-wider shadow-lg ${
-                isTargeted
-                  ? 'bg-cyan-950/90 border-cyan-400 text-white ring-2 ring-cyan-400/50'
-                  : 'bg-[#121217] border-white/20 text-white'
-              }`}>
-                {isTargeted ? (
-                  <span>
-                    <span className="text-cyan-400 font-bold underline underline-offset-2">
-                      {ship.word.slice(0, matchedLen)}
-                    </span>
-                    <span className="text-white/80">{ship.word.slice(matchedLen)}</span>
-                  </span>
-                ) : (
-                  <span>{ship.word}</span>
-                )}
-              </div>
-            </div>
-          );
-        })}
-
+        {/* Non-playing Overlay */}
         {!isPlaying && !isGameOver && (
-          <div className="absolute inset-0 flex items-center justify-center bg-black/80 backdrop-blur-sm z-20">
-            <div className="text-center space-y-3 p-6">
-              <span className="text-4xl">🚀</span>
-              <h3 className="font-editorial text-2xl font-light text-white">Starfighter Command</h3>
-              <p className="text-xs text-white/40 max-w-xs mx-auto">
-                Type enemy ship codes to lock laser cannons and vaporize hostile invaders.
-              </p>
-              <button
-                onClick={startGame}
-                className="px-6 py-2.5 rounded-lg bg-white hover:bg-white/90 text-black text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer shadow-lg"
-              >
-                Launch Defense
-              </button>
-            </div>
+          <div className="absolute inset-0 bg-black/80 z-20 flex flex-col items-center justify-center space-y-3 p-6 text-center">
+            <div className="text-4xl">🚀</div>
+            <h3 className="font-editorial text-2xl font-light text-white">Deep Space Defense</h3>
+            <p className="text-xs text-white/40 max-w-xs mx-auto">
+              Type incoming alien ship identifiers to fire targeted plasma lasers and defend starfleet.
+            </p>
+            <button
+              onClick={startGame}
+              className="px-6 py-2.5 rounded-lg bg-violet-500 hover:bg-violet-400 text-white text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer shadow-lg mt-2"
+            >
+              Launch Mission
+            </button>
           </div>
         )}
       </div>
@@ -443,17 +471,17 @@ export const SpaceShooterGame: React.FC<SpaceShooterGameProps> = ({ onGameOver, 
       {isPlaying && (
         <div
           onClick={() => inputRef.current?.focus()}
-          className="p-4 rounded-xl bg-[#0a0a0a] border border-white/10 text-center space-y-1.5 cursor-text hover:border-white/20 transition-colors"
+          className="p-4 rounded-xl bg-[#0a0a0a] border border-white/10 text-center space-y-1.5 cursor-text hover:border-violet-500/30 transition-colors"
         >
           <div className="flex items-center justify-center gap-2 text-[10px] uppercase tracking-wider text-white/40 font-mono">
-            <span>Laser Targeting System</span>
-            <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
+            <span>Plasma Cannon Aim Lock</span>
+            <span className="w-1.5 h-1.5 rounded-full bg-violet-400 animate-pulse" />
           </div>
           <div className="font-mono text-2xl text-white tracking-widest min-h-[32px] flex items-center justify-center">
             {currentInput ? (
-              <span className="text-cyan-400 font-semibold">{currentInput}<span className="animate-ping inline-block ml-0.5">|</span></span>
+              <span className="text-violet-400 font-semibold">{currentInput}<span className="animate-ping inline-block ml-0.5">|</span></span>
             ) : (
-              <span className="text-white/20 text-base">type enemy ship code...</span>
+              <span className="text-white/20 text-base">typing targeted starship...</span>
             )}
           </div>
         </div>
@@ -462,20 +490,21 @@ export const SpaceShooterGame: React.FC<SpaceShooterGameProps> = ({ onGameOver, 
       {/* Game Over Screen */}
       {isGameOver && (
         <div className="p-8 rounded-xl bg-[#0a0a0a] border border-white/10 text-center space-y-4 shadow-2xl">
-          <h2 className="font-editorial text-3xl font-light text-white">Fleet Defense Concluded</h2>
+          <div className="text-4xl">💥</div>
+          <h2 className="font-editorial text-3xl font-light text-white">Shield Depleted</h2>
           <div className="flex justify-center gap-6 text-xs text-white/60 font-mono">
-            <span>Enemies Destroyed: <strong className="text-white">{shipsDestroyed}</strong></span>
+            <span>Ships Destroyed: <strong className="text-white">{shipsDestroyed}</strong></span>
+            <span>Sector Reached: <strong className="text-white">{sector}</strong></span>
             <span>Final Score: <strong className="text-white">{score}</strong></span>
-            <span>Wave Reached: <strong className="text-white">Wave {wave}</strong></span>
           </div>
 
           <div className="flex items-center justify-center gap-3 pt-2">
             <button
               onClick={startGame}
-              className="flex items-center gap-2 px-5 py-2.5 rounded-lg bg-white hover:bg-white/90 text-black text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer"
+              className="flex items-center gap-2 px-5 py-2.5 rounded-lg bg-violet-500 hover:bg-violet-400 text-white text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer shadow-lg"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              <span>Play Again</span>
+              <span>Launch Again</span>
             </button>
             <button
               onClick={onExit}

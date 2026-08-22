@@ -20,6 +20,7 @@ import { sound } from './utils/sound';
 import { Navigation, ActiveTab } from './components/Navigation';
 import { Dashboard } from './components/Dashboard';
 import { TypingTest } from './components/TypingTest';
+import { SelectKeysView } from './components/SelectKeysView';
 import { TestResultsModal } from './components/TestResultsModal';
 import { PracticeMode } from './components/PracticeMode';
 import { KeyLevelsView } from './components/KeyLevelsView';
@@ -339,6 +340,53 @@ export default function App() {
               }}
             />
           </div>
+        )}
+
+        {activeTab === 'select-keys' && (
+          <SelectKeysView
+            state={state}
+            onUpdateKeyStats={(key, isCorrect, timeMs) => {
+              updateState(prev => {
+                const lower = key.toLowerCase();
+                const current = prev.keyboardStats[lower] || {
+                  key: lower,
+                  attempts: 0,
+                  correct: 0,
+                  errors: 0,
+                  totalTimeMs: 0
+                };
+                return {
+                  ...prev,
+                  keyboardStats: {
+                    ...prev.keyboardStats,
+                    [lower]: {
+                      ...current,
+                      attempts: current.attempts + 1,
+                      correct: current.correct + (isCorrect ? 1 : 0),
+                      errors: current.errors + (isCorrect ? 0 : 1),
+                      totalTimeMs: current.totalTimeMs + timeMs
+                    }
+                  }
+                };
+              });
+            }}
+            onCompleteDrill={(wpm, accuracy, xp) => {
+              updateState(prev => {
+                const nextXp = prev.xp + xp;
+                const nextLevel = calculateLevelFromXp(nextXp);
+                return {
+                  ...prev,
+                  xp: nextXp,
+                  level: nextLevel,
+                  todayStats: {
+                    ...prev.todayStats,
+                    testsCompleted: prev.todayStats.testsCompleted + 1,
+                    bestWpm: Math.max(prev.todayStats.bestWpm, wpm)
+                  }
+                };
+              });
+            }}
+          />
         )}
 
         {activeTab === 'levels' && (
