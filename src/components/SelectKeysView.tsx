@@ -7,19 +7,18 @@ import {
   Play,
   Check,
   X,
-  Volume2,
   Trophy,
   Zap,
   Target,
   Hand,
   CheckSquare,
   Square,
-  Flame,
   Layers,
-  ArrowRight,
-  Info
+  Info,
+  Clock,
+  AlertCircle
 } from 'lucide-react';
-import { AppStateData, KeyStats, PracticeLesson, TypingSessionResult } from '../types';
+import { AppStateData, KeyStats } from '../types';
 import { calculateAccuracy, calculateWpm } from '../utils/metrics';
 import { sound } from '../utils/sound';
 
@@ -43,19 +42,35 @@ const FINGER_COLORS: Record<string, string> = {
 };
 
 const KEY_FINGER_MAP: Record<string, { hand: 'Left' | 'Right' | 'Both'; finger: string }> = {
+  // Numbers & Shift symbols
+  '`': { hand: 'Left', finger: 'Left Pinky' },
+  '~': { hand: 'Left', finger: 'Left Pinky' },
   '1': { hand: 'Left', finger: 'Left Pinky' },
+  '!': { hand: 'Left', finger: 'Left Pinky' },
   '2': { hand: 'Left', finger: 'Left Ring' },
+  '@': { hand: 'Left', finger: 'Left Ring' },
   '3': { hand: 'Left', finger: 'Left Middle' },
+  '#': { hand: 'Left', finger: 'Left Middle' },
   '4': { hand: 'Left', finger: 'Left Index' },
+  '$': { hand: 'Left', finger: 'Left Index' },
   '5': { hand: 'Left', finger: 'Left Index' },
+  '%': { hand: 'Left', finger: 'Left Index' },
   '6': { hand: 'Right', finger: 'Right Index' },
+  '^': { hand: 'Right', finger: 'Right Index' },
   '7': { hand: 'Right', finger: 'Right Index' },
+  '&': { hand: 'Right', finger: 'Right Index' },
   '8': { hand: 'Right', finger: 'Right Middle' },
+  '*': { hand: 'Right', finger: 'Right Middle' },
   '9': { hand: 'Right', finger: 'Right Ring' },
+  '(': { hand: 'Right', finger: 'Right Ring' },
   '0': { hand: 'Right', finger: 'Right Pinky' },
+  ')': { hand: 'Right', finger: 'Right Pinky' },
   '-': { hand: 'Right', finger: 'Right Pinky' },
+  '_': { hand: 'Right', finger: 'Right Pinky' },
   '=': { hand: 'Right', finger: 'Right Pinky' },
+  '+': { hand: 'Right', finger: 'Right Pinky' },
 
+  // Top Row
   'q': { hand: 'Left', finger: 'Left Pinky' },
   'w': { hand: 'Left', finger: 'Left Ring' },
   'e': { hand: 'Left', finger: 'Left Middle' },
@@ -67,8 +82,13 @@ const KEY_FINGER_MAP: Record<string, { hand: 'Left' | 'Right' | 'Both'; finger: 
   'o': { hand: 'Right', finger: 'Right Ring' },
   'p': { hand: 'Right', finger: 'Right Pinky' },
   '[': { hand: 'Right', finger: 'Right Pinky' },
+  '{': { hand: 'Right', finger: 'Right Pinky' },
   ']': { hand: 'Right', finger: 'Right Pinky' },
+  '}': { hand: 'Right', finger: 'Right Pinky' },
+  '\\': { hand: 'Right', finger: 'Right Pinky' },
+  '|': { hand: 'Right', finger: 'Right Pinky' },
 
+  // Home Row
   'a': { hand: 'Left', finger: 'Left Pinky' },
   's': { hand: 'Left', finger: 'Left Ring' },
   'd': { hand: 'Left', finger: 'Left Middle' },
@@ -79,8 +99,11 @@ const KEY_FINGER_MAP: Record<string, { hand: 'Left' | 'Right' | 'Both'; finger: 
   'k': { hand: 'Right', finger: 'Right Middle' },
   'l': { hand: 'Right', finger: 'Right Ring' },
   ';': { hand: 'Right', finger: 'Right Pinky' },
+  ':': { hand: 'Right', finger: 'Right Pinky' },
   "'": { hand: 'Right', finger: 'Right Pinky' },
+  '"': { hand: 'Right', finger: 'Right Pinky' },
 
+  // Bottom Row
   'z': { hand: 'Left', finger: 'Left Pinky' },
   'x': { hand: 'Left', finger: 'Left Ring' },
   'c': { hand: 'Left', finger: 'Left Middle' },
@@ -89,8 +112,11 @@ const KEY_FINGER_MAP: Record<string, { hand: 'Left' | 'Right' | 'Both'; finger: 
   'n': { hand: 'Right', finger: 'Right Index' },
   'm': { hand: 'Right', finger: 'Right Index' },
   ',': { hand: 'Right', finger: 'Right Middle' },
+  '<': { hand: 'Right', finger: 'Right Middle' },
   '.': { hand: 'Right', finger: 'Right Ring' },
+  '>': { hand: 'Right', finger: 'Right Ring' },
   '/': { hand: 'Right', finger: 'Right Pinky' },
+  '?': { hand: 'Right', finger: 'Right Pinky' },
   ' ': { hand: 'Both', finger: 'Thumbs' }
 };
 
@@ -190,13 +216,11 @@ export const SelectKeysView: React.FC<SelectKeysViewProps> = ({
   const [drillMode, setDrillMode] = useState<'words' | 'ngrams' | 'cadence' | 'punctuation'>('words');
   const [drillLength, setDrillLength] = useState<number>(30); // word count
   const [includeShift, setIncludeShift] = useState<boolean>(false);
-  const [showFingerOverlay, setShowFingerOverlay] = useState<boolean>(true);
 
   // Active Drill State
   const [generatedText, setGeneratedText] = useState<string>('');
   const [typedInput, setTypedInput] = useState<string>('');
   const [isDrillActive, setIsDrillActive] = useState<boolean>(false);
-  const [drillStartTime, setDrillStartTime] = useState<number>(0);
   const [drillCompleted, setDrillCompleted] = useState<boolean>(false);
 
   // Stats for the active drill
@@ -212,8 +236,13 @@ export const SelectKeysView: React.FC<SelectKeysViewProps> = ({
     xp: number;
   } | null>(null);
 
+  // Live Refs for non-stale timing and accuracy calculations
   const inputRef = useRef<HTMLInputElement>(null);
   const lastKeyTimeRef = useRef<number>(Date.now());
+  const drillStartTimeRef = useRef<number>(0);
+  const correctCountRef = useRef<number>(0);
+  const totalCountRef = useRef<number>(0);
+  const drillStatsRef = useRef<Record<string, { attempts: number; correct: number; errors: number }>>({});
 
   // Preset Handlers
   const applyPreset = (preset: string) => {
@@ -250,11 +279,11 @@ export const SelectKeysView: React.FC<SelectKeysViewProps> = ({
         const stats = (state.keyboardStats || {}) as Record<string, KeyStats>;
         const weakList = Object.entries(stats)
           .map(([key, stat]) => ({
-            key,
+            key: key.toLowerCase(),
             acc: stat && stat.attempts > 0 ? (stat.correct / stat.attempts) * 100 : 100,
             errors: stat ? stat.errors : 0
           }))
-          .filter(k => k.errors > 0 || k.acc < 92)
+          .filter(k => k.key.length === 1 && k.key !== ' ' && (k.errors > 0 || k.acc < 92))
           .sort((a, b) => a.acc - b.acc || b.errors - a.errors)
           .slice(0, 6)
           .map(k => k.key);
@@ -262,7 +291,7 @@ export const SelectKeysView: React.FC<SelectKeysViewProps> = ({
         if (weakList.length > 0) {
           setSelectedKeys(weakList);
         } else {
-          // Fallback if no weak keys logged yet
+          // Default fallbacks
           setSelectedKeys(['q', 'z', 'x', 'p', 'b', 'y']);
         }
         break;
@@ -299,7 +328,10 @@ export const SelectKeysView: React.FC<SelectKeysViewProps> = ({
   // Generate drill text based on selected keys and mode
   const generateDrillText = useCallback(() => {
     if (selectedKeys.length === 0) {
-      setGeneratedText('Please select one or more keys from the keyboard above to start.');
+      setGeneratedText('');
+      setTypedInput('');
+      setIsDrillActive(false);
+      setDrillCompleted(false);
       return;
     }
 
@@ -321,15 +353,15 @@ export const SelectKeysView: React.FC<SelectKeysViewProps> = ({
           const k2 = keys[(i + 1) % keys.length];
           const k3 = keys[(i + 2) % keys.length];
           if (i % 3 === 0) {
-            patterns.push(`${k1}${k2}${k1} ${k2}${k1}${k2}`);
+            patterns.push(`${k1}${k2}${k1}${k2}`);
           } else if (i % 3 === 1) {
             patterns.push(`${k1}${k1}${k2}${k2}`);
           } else {
-            patterns.push(`${k1}${k2}${k3}${k1}`);
+            patterns.push(`${k1}${k2}${k3}`);
           }
         }
       }
-      words = patterns.join(' ').split(' ').slice(0, drillLength);
+      words = patterns.slice(0, drillLength);
     } else if (drillMode === 'ngrams') {
       // High-frequency n-grams using selected keys
       const ngrams: string[] = [];
@@ -352,28 +384,32 @@ export const SelectKeysView: React.FC<SelectKeysViewProps> = ({
       });
 
       if (strictlyMatch.length >= 4) {
-        // We have plenty of pure anagrams/words
+        // Pure dictionary words matching the exact subset
         for (let i = 0; i < drillLength; i++) {
           const w = strictlyMatch[Math.floor(Math.random() * strictlyMatch.length)];
           words.push(w);
         }
       } else {
-        // Fallback: words that heavily feature the selected keys
-        const heavilyMatch = COMPREHENSIVE_WORD_LIST.filter(w => {
-          const letters = w.toLowerCase().split('');
-          const matchCount = letters.filter(ch => keySet.has(ch)).length;
-          return matchCount >= Math.min(2, letters.length);
-        });
-
-        const pool = heavilyMatch.length > 0 ? heavilyMatch : COMPREHENSIVE_WORD_LIST;
+        // If not enough strict dictionary words exist (e.g. only 1-2 keys selected),
+        // generate smart syllable words using ONLY the selected keys
+        const keys = [...selectedKeys];
         for (let i = 0; i < drillLength; i++) {
-          const w = pool[Math.floor(Math.random() * pool.length)];
-          words.push(w);
+          if (keys.length === 1) {
+            const k = keys[0];
+            words.push(k.repeat(2 + (i % 4)));
+          } else {
+            const tokenLen = 2 + (i % 4);
+            let token = '';
+            for (let j = 0; j < tokenLen; j++) {
+              token += keys[Math.floor(Math.random() * keys.length)];
+            }
+            words.push(token);
+          }
         }
       }
     } else if (drillMode === 'punctuation') {
       // Punctuation emphasis drills
-      const punctKeys = selectedKeys.filter(k => ['.', ',', ';', "'", '-', '/', '!', '?', ':', '"'].includes(k));
+      const punctKeys = selectedKeys.filter(k => ['.', ',', ';', "'", '-', '/', '!', '?', ':', '"', '[', ']'].includes(k));
       const activePunct = punctKeys.length > 0 ? punctKeys : ['.', ',', ';', "'"];
       const baseWords = ['focus', 'speed', 'precision', 'cadence', 'rhythm', 'mastery', 'steady', 'flow', 'rapid', 'tactile'];
 
@@ -410,6 +446,11 @@ export const SelectKeysView: React.FC<SelectKeysViewProps> = ({
     setMistakes(0);
     setCombo(0);
     setDrillKeyStats({});
+
+    correctCountRef.current = 0;
+    totalCountRef.current = 0;
+    drillStatsRef.current = {};
+    drillStartTimeRef.current = 0;
   }, [selectedKeys, drillMode, drillLength, includeShift]);
 
   // Auto generate on selection change
@@ -423,15 +464,21 @@ export const SelectKeysView: React.FC<SelectKeysViewProps> = ({
     setTypedInput('');
     setIsDrillActive(true);
     setDrillCompleted(false);
-    setDrillStartTime(Date.now());
+
+    const now = Date.now();
+    drillStartTimeRef.current = now;
+    lastKeyTimeRef.current = now;
+    correctCountRef.current = 0;
+    totalCountRef.current = 0;
+    drillStatsRef.current = {};
+
     setCorrectKeystrokes(0);
     setTotalKeystrokes(0);
     setMistakes(0);
     setCombo(0);
     setDrillKeyStats({});
-    lastKeyTimeRef.current = Date.now();
 
-    // Focus input
+    // Focus hidden input
     inputRef.current?.focus();
     setTimeout(() => {
       inputRef.current?.focus();
@@ -443,9 +490,11 @@ export const SelectKeysView: React.FC<SelectKeysViewProps> = ({
     setDrillCompleted(true);
     setIsDrillActive(false);
 
-    const durationSec = Math.max(1, (Date.now() - drillStartTime) / 1000);
-    const finalWpm = calculateWpm(correctKeystrokes, durationSec);
-    const finalAcc = calculateAccuracy(correctKeystrokes, totalKeystrokes);
+    const now = Date.now();
+    const startTime = drillStartTimeRef.current > 0 ? drillStartTimeRef.current : now - 1000;
+    const durationSec = Math.max(1, (now - startTime) / 1000);
+    const finalWpm = calculateWpm(correctCountRef.current, durationSec);
+    const finalAcc = calculateAccuracy(correctCountRef.current, totalCountRef.current);
     const xpEarned = Math.round(30 + finalWpm * 1.5 + (finalAcc >= 95 ? 40 : 15));
 
     setLastCompletedStats({
@@ -465,7 +514,7 @@ export const SelectKeysView: React.FC<SelectKeysViewProps> = ({
     if (onCompleteDrill) {
       onCompleteDrill(finalWpm, finalAcc, xpEarned);
     }
-  }, [drillStartTime, correctKeystrokes, totalKeystrokes, onCompleteDrill]);
+  }, [onCompleteDrill]);
 
   // Typing Input Handling
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -474,10 +523,11 @@ export const SelectKeysView: React.FC<SelectKeysViewProps> = ({
     const val = e.target.value;
 
     // Auto-start drill immediately if not active yet
-    if (!isDrillActive) {
+    if (!isDrillActive || drillStartTimeRef.current === 0) {
+      const now = Date.now();
       setIsDrillActive(true);
-      setDrillStartTime(Date.now());
-      lastKeyTimeRef.current = Date.now();
+      drillStartTimeRef.current = now;
+      lastKeyTimeRef.current = now;
     }
 
     const prevLen = typedInput.length;
@@ -491,29 +541,28 @@ export const SelectKeysView: React.FC<SelectKeysViewProps> = ({
       const expectedChar = generatedText[val.length - 1];
       const isCorrect = typedChar === expectedChar;
 
-      setTotalKeystrokes(t => t + 1);
+      totalCountRef.current += 1;
+      setTotalKeystrokes(totalCountRef.current);
 
       // Track key stats
       if (expectedChar) {
         const lowerKey = expectedChar.toLowerCase();
         onUpdateKeyStats(lowerKey, isCorrect, timeDelta);
 
-        setDrillKeyStats(prev => {
-          const cur = prev[lowerKey] || { attempts: 0, correct: 0, errors: 0 };
-          return {
-            ...prev,
-            [lowerKey]: {
-              attempts: cur.attempts + 1,
-              correct: cur.correct + (isCorrect ? 1 : 0),
-              errors: cur.errors + (isCorrect ? 0 : 1)
-            }
-          };
-        });
+        const currentStat = drillStatsRef.current[lowerKey] || { attempts: 0, correct: 0, errors: 0 };
+        const updatedStat = {
+          attempts: currentStat.attempts + 1,
+          correct: currentStat.correct + (isCorrect ? 1 : 0),
+          errors: currentStat.errors + (isCorrect ? 0 : 1)
+        };
+        drillStatsRef.current[lowerKey] = updatedStat;
+        setDrillKeyStats({ ...drillStatsRef.current });
       }
 
       if (isCorrect) {
         sound.playKeyClick();
-        setCorrectKeystrokes(c => c + 1);
+        correctCountRef.current += 1;
+        setCorrectKeystrokes(correctCountRef.current);
         setCombo(c => {
           const next = c + 1;
           if (next > 0 && next % 20 === 0) sound.playCombo(next / 20);
@@ -558,7 +607,7 @@ export const SelectKeysView: React.FC<SelectKeysViewProps> = ({
   // Global keydown listener to focus the input automatically
   useEffect(() => {
     const handleGlobalKey = (e: KeyboardEvent) => {
-      // Don't intercept if user is typing in another input / modal
+      // Don't intercept if user is typing in another input / textarea
       if (
         document.activeElement &&
         (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA') &&
@@ -599,11 +648,13 @@ export const SelectKeysView: React.FC<SelectKeysViewProps> = ({
 
   // Live active key guidance
   const nextTargetChar = generatedText[typedInput.length] || '';
-  const nextKeyInfo = KEY_FINGER_MAP[nextTargetChar.toLowerCase()] || null;
+  const nextKeyInfo = KEY_FINGER_MAP[nextTargetChar] || KEY_FINGER_MAP[nextTargetChar.toLowerCase()] || null;
 
   // Selected key summary info
   const selectedCount = selectedKeys.length;
-  const liveElapsed = Math.max(1, (Date.now() - drillStartTime) / 1000);
+  const now = Date.now();
+  const startTime = drillStartTimeRef.current > 0 ? drillStartTimeRef.current : now;
+  const liveElapsed = Math.max(1, (now - startTime) / 1000);
   const liveWpm = isDrillActive ? calculateWpm(correctKeystrokes, liveElapsed) : 0;
   const liveAccuracy = calculateAccuracy(correctKeystrokes, totalKeystrokes);
 
@@ -708,7 +759,6 @@ export const SelectKeysView: React.FC<SelectKeysViewProps> = ({
                 const isSelected = selectedKeys.includes(lowerKey);
                 const stat = state.keyboardStats?.[lowerKey];
                 const keyAccuracy = stat && stat.attempts > 0 ? Math.round((stat.correct / stat.attempts) * 100) : null;
-                const fingerInfo = KEY_FINGER_MAP[lowerKey];
 
                 return (
                   <button
@@ -785,7 +835,7 @@ export const SelectKeysView: React.FC<SelectKeysViewProps> = ({
             Active Targets:
           </span>
           {selectedKeys.length === 0 ? (
-            <span className="text-xs text-rose-400/80 font-mono">No keys selected. Click keys above.</span>
+            <span className="text-xs text-rose-400/80 font-mono">No keys selected. Click keys above to select.</span>
           ) : (
             selectedKeys.map(k => (
               <span
@@ -973,7 +1023,9 @@ export const SelectKeysView: React.FC<SelectKeysViewProps> = ({
           </div>
 
           <div className="flex items-center gap-4">
-            <span>Progress: <strong className="text-white">{typedInput.length} / {generatedText.length}</strong></span>
+            {generatedText && (
+              <span>Progress: <strong className="text-white">{typedInput.length} / {generatedText.length}</strong></span>
+            )}
             {isDrillActive && (
               <span>Speed: <strong className="text-emerald-400">{liveWpm} WPM</strong></span>
             )}
@@ -984,47 +1036,56 @@ export const SelectKeysView: React.FC<SelectKeysViewProps> = ({
         </div>
 
         {/* Text Display Area with Letter Highlighting */}
-        <div className="font-mono text-2xl sm:text-3xl leading-relaxed tracking-wider text-left min-h-[140px] select-none pointer-events-none flex flex-wrap items-center">
-          {generatedText.split('').map((char, index) => {
-            const isTyped = index < typedInput.length;
-            const typedChar = typedInput[index];
-            const isCorrect = isTyped && typedChar === char;
-            const isCurrent = index === typedInput.length;
+        {selectedKeys.length === 0 ? (
+          <div className="flex flex-col items-center justify-center min-h-[140px] text-white/40 space-y-2 select-none">
+            <AlertCircle className="w-8 h-8 text-amber-400/60" />
+            <p className="text-sm font-mono text-white/60">No keys selected.</p>
+            <p className="text-xs font-mono text-white/40">Select one or more keys from the keyboard above or choose a preset.</p>
+          </div>
+        ) : (
+          <div className="font-mono text-2xl sm:text-3xl leading-relaxed tracking-wider text-left min-h-[140px] select-none pointer-events-none flex flex-wrap items-center">
+            {generatedText.split('').map((char, index) => {
+              const isTyped = index < typedInput.length;
+              const typedChar = typedInput[index];
+              const isCorrect = isTyped && typedChar === char;
+              const isCurrent = index === typedInput.length;
 
-            return (
-              <span
-                key={index}
-                className={`relative transition-colors duration-75 ${
-                  isTyped
-                    ? isCorrect
-                      ? 'text-white font-medium'
-                      : 'text-rose-400 bg-rose-500/20 underline decoration-rose-500'
-                    : isCurrent
-                    ? 'text-emerald-400 font-bold'
-                    : 'text-white/30'
-                }`}
-              >
-                {isCurrent && (
-                  <span className="absolute -left-[2px] top-1 bottom-1 w-[2px] bg-emerald-400 animate-pulse rounded-full" />
-                )}
-                {char === ' ' ? (isCurrent ? '␣' : ' ') : char}
-              </span>
-            );
-          })}
-        </div>
+              return (
+                <span
+                  key={index}
+                  className={`relative transition-colors duration-75 ${
+                    isTyped
+                      ? isCorrect
+                        ? 'text-white font-medium'
+                        : 'text-rose-400 bg-rose-500/20 underline decoration-rose-500'
+                      : isCurrent
+                      ? 'text-emerald-400 font-bold'
+                      : 'text-white/30'
+                  }`}
+                >
+                  {isCurrent && (
+                    <span className="absolute -left-[2px] top-1 bottom-1 w-[2px] bg-emerald-400 animate-pulse rounded-full" />
+                  )}
+                  {char === ' ' ? (isCurrent ? '␣' : ' ') : char}
+                </span>
+              );
+            })}
+          </div>
+        )}
 
         {/* Footer Prompt / Controls */}
         <div className="pt-4 border-t border-white/5 flex flex-col sm:flex-row items-center justify-between gap-3 relative z-10 pointer-events-auto">
           <div className="text-[11px] font-mono text-white/40">
-            {!isDrillActive && !drillCompleted && (
+            {selectedKeys.length === 0 ? (
+              <span>Pick target keys above to activate drill.</span>
+            ) : !isDrillActive && !drillCompleted ? (
               <span>Click anywhere in arena or <strong className="text-emerald-400">Start Practice Drill</strong> to type.</span>
-            )}
-            {isDrillActive && (
+            ) : isDrillActive ? (
               <span className="flex items-center gap-2">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
                 <span>Typing in progress... Press <kbd className="px-1.5 py-0.5 rounded bg-white/10 text-white font-mono text-[10px]">ESC</kbd> to restart or <kbd className="px-1.5 py-0.5 rounded bg-white/10 text-white font-mono text-[10px]">TAB</kbd> for new words.</span>
               </span>
-            )}
+            ) : null}
           </div>
 
           <div className="flex items-center gap-2">
@@ -1036,7 +1097,7 @@ export const SelectKeysView: React.FC<SelectKeysViewProps> = ({
                   handleStartDrill();
                 }}
                 disabled={selectedKeys.length === 0}
-                className="flex items-center gap-2 px-6 py-2.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 disabled:opacity-40 text-black text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer shadow-lg active:scale-95"
+                className="flex items-center gap-2 px-6 py-2.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 disabled:opacity-30 disabled:cursor-not-allowed text-black text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer shadow-lg active:scale-95"
               >
                 <Play className="w-3.5 h-3.5 fill-black" />
                 <span>Start Practice Drill</span>

@@ -346,8 +346,9 @@ export default function App() {
           <SelectKeysView
             state={state}
             onUpdateKeyStats={(key, isCorrect, timeMs) => {
+              if (!key) return;
               updateState(prev => {
-                const lower = key.toLowerCase();
+                const lower = String(key).toLowerCase();
                 const current = prev.keyboardStats[lower] || {
                   key: lower,
                   attempts: 0,
